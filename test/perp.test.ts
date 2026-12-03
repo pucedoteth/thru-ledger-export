@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { AbiDecoder, parseAbi } from '../src/abi.js';
 import { bytesToHex, decodeAddress, hexToBytes } from '../src/address.js';
 import { decodeEvents } from '../src/events.js';
-import { exportAccount } from '../src/export.js';
+import { exportAccount as exportAccountFrom } from '../src/export.js';
+
+/** These tests replay the explorer's old JSON API; the RPC source has its own tests (rpc-client.test.ts). */
+const exportAccount = (address: string, options: Parameters<typeof exportAccountFrom>[1] = {}) =>
+  exportAccountFrom(address, { source: 'explorer', ...options });
 import { tradesToCsv } from '../src/csv.js';
 import { parseArgs } from '../src/args.js';
 import { collectMarkets, summarizeTrades, tradeRowsFor } from '../src/perp.js';

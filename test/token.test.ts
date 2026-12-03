@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseAbi } from '../src/abi.js';
 import { buildTokenContext, decodeEvents, formatUnits, primaryMovement } from '../src/events.js';
-import { exportAccount } from '../src/export.js';
+import { exportAccount as exportAccountFrom } from '../src/export.js';
+
+/** These tests replay the explorer's old JSON API; the RPC source has its own tests (rpc-client.test.ts). */
+const exportAccount = (address: string, options: Parameters<typeof exportAccountFrom>[1] = {}) =>
+  exportAccountFrom(address, { source: 'explorer', ...options });
 import { toCsv } from '../src/csv.js';
 import { ORACLE_TX } from './fixtures.js';
 import {
