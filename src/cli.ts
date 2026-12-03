@@ -28,11 +28,14 @@ Options:
                          included so the export is complete)
       --no-mint-lookup   Don't read token tickers and decimals from the chain
                          (uses only the history and a built-in table)
-      --rpc-url <url>    RPC node for those lookups (default: Thru's public
-                         node for the network)
-  -n, --network <name>   alphanet | betanet       (default: alphanet)
-      --base-url <url>   Explorer base URL (default: https://scan.thru.org)
-      --concurrency <n>  Parallel detail requests (default: 4)
+  -n, --network <name>   betanet | alphanet       (default: betanet; Thru
+                         retired Alphanet in November 2026)
+      --api-key <key>    A free Thru API key from https://dev.thru.org/keys
+                         (or set THRU_API_KEY). Without one, Thru allows 10
+                         weighted requests a second, so big histories are slow
+      --rpc-url <url>    RPC node (default: Thru's public node for the network)
+      --base-url <url>   Read the old explorer JSON API at this URL instead of
+                         the RPC (Thru retired scan.thru.org/api in Oct 2026)
   -q, --quiet            No progress output
   -h, --help             Show this help
 
@@ -65,6 +68,8 @@ async function main(): Promise<void> {
     to: args.to,
     successOnly: args.successOnly,
     baseUrl: args.baseUrl,
+    source: args.baseUrl ? 'explorer' : 'rpc',
+    apiKey: args.apiKey ?? process.env.THRU_API_KEY,
     network: args.network,
     concurrency: args.concurrency,
     decode: args.decode,

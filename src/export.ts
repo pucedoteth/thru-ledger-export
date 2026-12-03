@@ -1,4 +1,5 @@
 import { ThruExplorerClient, type ClientOptions } from './client.js';
+import { ThruRpcClient } from './rpc-client.js';
 import { toLedgerRow, totalFeesPaidRaw, formatThru, isSuccess } from './normalize.js';
 import { parseAbi, type ProgramAbi } from './abi.js';
 import {
@@ -11,7 +12,25 @@ import { fetchMints, RPC_URLS } from './rpc.js';
 import type { TokenContext } from './events.js';
 import { collectMarkets, summarizeTrades, tradeRowsFor, type TradeRow, type TradeTotal } from './perp.js';
 
+/** Where the history comes from: Thru's RPC (default), or the retired explorer API. */
+export type LedgerSource = Pick<ThruRpcClient, 'network' | 'getAccount' | 'getAbi' | 'listAllTransactions' | 'getTransactions'>
+  & Partial<Pick<ThruRpcClient, 'getRawAccount'>>;
+
 export interface ExportOptions extends ClientOptions {
+  /**
+   * A Thru API key (thru_…) from https://dev.thru.org/keys. Optional: without
+   * one, Thru allows 10 weighted requests a second per IP, so large histories
+   * take longer; with one, 100.
+   */
+  apiKey?: string;
+  /**
+   * 'rpc' (default) reads Thru's RPC node. 'explorer' uses the explorer JSON
+   * API at baseUrl, which Thru retired in October 2026; kept for self-hosted
+   * copies and the test suite.
+   */
+  source?: 'rpc' | 'explorer';
+  /** Supply a ready-made source instead (advanced; overrides source). */
+  client?: LedgerSource;
   /** Stop after this many transactions (newest first). */
   limit?: number;
   /** Keep only transactions on or after this UTC date (YYYY-MM-DD). */
@@ -138,7 +157,7 @@ function inPeriod(row: LedgerRow, from?: string, to?: string): boolean {
  * undefined. Programs already in `known` are not fetched again.
  */
 export async function loadAbis(
-  client: ThruExplorerClient, details: TransactionDetail[], known: Map<string, ProgramAbi | undefined> = new Map(),
+  client: LedgerSource, details: TransactionDetail[], known: Map<string, ProgramAbi | undefined> = new Map(),
 ): Promise<Map<string, ProgramAbi | undefined>> {
   const programs = new Set<string>();
   for (const detail of details) {
@@ -296,7 +315,7 @@ export function referencedMints(context: TokenContext, events: DecodedEvent[]): 
  */
 export async function describeMints(
   context: TokenContext, events: DecodedEvent[], network: string,
-  options: Pick<ExportOptions, 'mintLookup' | 'rpcUrl' | 'fetchImpl' | 'timeoutMs'> = {},
+  options: Pick<ExportOptions, 'mintLookup' | 'rpcUrl' | 'fetchImpl' | 'timeoutMs' | 'apiKey'> & { getRawAccount?: LedgerSource['getRawAccount'] } = {},
 ): Promise<MintDetail[]> {
   const mints = referencedMints(context, events);
   const source = new Map<string, MintDetail['source']>();
@@ -309,7 +328,7 @@ export async function describeMints(
   const rpcUrl = options.rpcUrl ?? RPC_URLS[network];
   const missing = mints.filter((mint) => !complete(mint)).slice(0, MAX_MINT_LOOKUPS);
   if (options.mintLookup !== false && rpcUrl && missing.length > 0) {
-    const onChain = await fetchMints(missing, { rpcUrl, fetchImpl: options.fetchImpl, timeoutMs: options.timeoutMs });
+    const onChain = await fetchMints(missing, { rpcUrl, fetchImpl: options.fetchImpl, timeoutMs: options.timeoutMs, apiKey: options.apiKey, getRawAccount: options.getRawAccount });
     for (const [mint, info] of onChain) {
       const learned = context.mints.get(mint);
       context.mints.set(mint, { decimals: learned?.decimals ?? info.decimals, ticker: learned?.ticker ?? (info.ticker || undefined) });
@@ -331,7 +350,8 @@ export async function describeMints(
 
 /** Fetch an account's history and return rows ready for CSV or JSON. */
 export async function exportAccount(address: string, options: ExportOptions = {}): Promise<ExportResult> {
-  const client = new ThruExplorerClient(options);
+  const client: LedgerSource = options.client
+    ?? (options.source === 'explorer' ? new ThruExplorerClient(options) : new ThruRpcClient(options));
   const account = await client.getAccount(address).catch(() => undefined);
   const decode = options.decode !== false;
   const details: TransactionDetail[] = [];
@@ -372,7 +392,9 @@ export async function exportAccount(address: string, options: ExportOptions = {}
   }
 
   const mintDetails = decode
-    ? await describeMints(context, [...decodedByTx.values()].flat(), client.network, options)
+    ? await describeMints(context, [...decodedByTx.values()].flat(), client.network, {
+        ...options, getRawAccount: client.getRawAccount ? (address: string) => client.getRawAccount!(address) : undefined,
+      })
     : [];
 
   const markets = collectMarkets([...decodedByTx.values()].flat());

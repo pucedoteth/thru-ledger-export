@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { exportAccount } from '../src/export.js';
+import { exportAccount as exportAccountFrom } from '../src/export.js';
+
+/** These tests replay the explorer's old JSON API; the RPC source has its own tests (rpc-client.test.ts). */
+const exportAccount = (address: string, options: Parameters<typeof exportAccountFrom>[1] = {}) =>
+  exportAccountFrom(address, { source: 'explorer', ...options });
 import { applyKnownMints } from '../src/mints.js';
 import { buildTokenContext } from '../src/events.js';
 import { parseArgs } from '../src/args.js';

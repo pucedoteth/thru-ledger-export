@@ -23,6 +23,8 @@ export interface ParsedArgs {
   /** Read mint tickers and decimals over RPC (on unless --no-mint-lookup). */
   mintLookup: boolean;
   rpcUrl?: string;
+  /** A Thru API key (thru_…); falls back to the THRU_API_KEY environment variable in the CLI. */
+  apiKey?: string;
 }
 
 export function parseArgs(argv: string[]): ParsedArgs {
@@ -45,6 +47,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
       case '--no-token-accounts': parsed.followTokenAccounts = false; break;
       case '--no-mint-lookup': parsed.mintLookup = false; break;
       case '--rpc-url': parsed.rpcUrl = next(); break;
+      case '--api-key': parsed.apiKey = next(); break;
       case '--token-account': {
         const value = next();
         if (!/^ta[A-Za-z0-9_-]{44}$/.test(value)) throw new Error(`--token-account must be a Thru address: ${value}`);

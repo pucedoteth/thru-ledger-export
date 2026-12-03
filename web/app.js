@@ -84,10 +84,13 @@ function explain(error, network) {
   if (error instanceof ThruExplorerError && error.status === 404) {
     return `No account found at this address on ${NETWORK_NAMES[network]}. Check the address and the network.`;
   }
-  if (error instanceof ThruExplorerError && error.status) {
-    return `Thru’s explorer answered with an error (HTTP ${error.status}). Wait a minute and try again.`;
+  if (error instanceof ThruExplorerError && error.status === 429) {
+    return 'Thru’s network is limiting requests from your connection. Wait a minute and try again.';
   }
-  return 'Couldn’t reach Thru’s explorer (scan.thru.org). Check your connection and try again.';
+  if (error instanceof ThruExplorerError && error.status) {
+    return `Thru’s network answered with an error (${error.status}). Wait a minute and try again.`;
+  }
+  return `Couldn’t reach Thru’s ${NETWORK_NAMES[network]} node. Check your connection and try again.`;
 }
 
 // ---- downloads ----

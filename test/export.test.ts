@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { exportAccount, filterByDate } from '../src/export.js';
+import { exportAccount as exportAccountFrom, filterByDate } from '../src/export.js';
+
+/** These tests replay the explorer's old JSON API; the RPC source has its own tests (rpc-client.test.ts). */
+const exportAccount = (address: string, options: Parameters<typeof exportAccountFrom>[1] = {}) =>
+  exportAccountFrom(address, { source: 'explorer', ...options });
 import { toLedgerRow } from '../src/normalize.js';
 import { ACCOUNT, ORACLE_TX, SYSTEM_TX, LIST_PAGE } from './fixtures.js';
 

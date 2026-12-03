@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { exportAccount } from '../src/export.js';
-import { EOA_PROGRAM, isAccountCreation, NOOP_PROGRAM } from '../src/native.js';
+import { exportAccount as exportAccountFrom } from '../src/export.js';
+
+/** These tests replay the explorer's old JSON API; the RPC source has its own tests (rpc-client.test.ts). */
+const exportAccount = (address: string, options: Parameters<typeof exportAccountFrom>[1] = {}) =>
+  exportAccountFrom(address, { source: 'explorer', ...options });
+import { EOA_PROGRAM, isAccountCreation, V04_NOOP_PROGRAM as NOOP_PROGRAM } from '../src/native.js';
 import type { TransactionDetail } from '../src/types.js';
 
 /**

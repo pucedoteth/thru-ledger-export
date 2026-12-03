@@ -4,7 +4,11 @@ import {
   decodeRawAccount, encodeGetRawAccountRequest, fetchMints, grpcWebFrame, MINT_ACCOUNT_SIZE, parseMintAccount,
   readGrpcWebResponse, TOKEN_PROGRAMS,
 } from '../src/rpc.js';
-import { exportAccount } from '../src/export.js';
+import { exportAccount as exportAccountFrom } from '../src/export.js';
+
+/** These tests replay the explorer's old JSON API; the RPC source has its own tests (rpc-client.test.ts). */
+const exportAccount = (address: string, options: Parameters<typeof exportAccountFrom>[1] = {}) =>
+  exportAccountFrom(address, { source: 'explorer', ...options });
 import { THRUSD_MINT_RESPONSE_HEX, TSOL_MINT, TSOL_MINT_RESPONSE_HEX } from './rpc-fixtures.js';
 import { fakeExplorer, THRUSD_MINT, THRUSD_TOKEN_ACCOUNT, THRUSD_WALLET } from './thrusd-fixtures.js';
 

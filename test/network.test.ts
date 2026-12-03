@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ThruExplorerClient } from '../src/client.js';
-import { exportAccount } from '../src/export.js';
+import { exportAccount as exportAccountFrom } from '../src/export.js';
+
+/** These tests replay the explorer's old JSON API; the RPC source has its own tests (rpc-client.test.ts). */
+const exportAccount = (address: string, options: Parameters<typeof exportAccountFrom>[1] = {}) =>
+  exportAccountFrom(address, { source: 'explorer', ...options });
 import { parseArgs } from '../src/args.js';
-import { decodeNativeTransfer, EOA_PROGRAM, FAUCET_PROGRAM } from '../src/native.js';
+import { decodeNativeTransfer, V04_EOA_PROGRAM as EOA_PROGRAM, FAUCET_PROGRAM } from '../src/native.js';
 import type { TransactionDetail } from '../src/types.js';
 
 /**

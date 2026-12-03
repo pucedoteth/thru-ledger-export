@@ -21,8 +21,9 @@ export const RPC_URLS: Record<string, string> = {
   betanet: 'https://rpc.betanet.thru.org',
 };
 
-/** Programs that own mint accounts: the current Token Program, and the one before the v0.4.0 reset. */
+/** Programs that own mint accounts: the Token Program since Thru v0.5, at v0.4, and before the v0.4.0 reset. */
 export const TOKEN_PROGRAMS = new Set([
+  'taTOKEN7TE2HRGzqz7EjLibc6ieCwuXys5Bhb2-Sq8ZZ_1',
   'taTOKENKRgcl3vO0yVhftATDbXuhgWcfaaxv9xpEEdMdUE',
   'taAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKqq',
 ]);
@@ -158,8 +159,11 @@ export interface OnChainMint {
 
 /** TokenMintAccount, packed: decimals u8, supply u64, creator, mint_authority, freeze_authority, has_freeze u8, ticker { len u8, bytes[8] }. */
 export const MINT_ACCOUNT_SIZE = 1 + 8 + 32 * 3 + 1 + 1 + 8;
+/** Since Thru v0.5 the Token Program puts an account-type byte (1 = mint) in front. */
+const MINT_ACCOUNT_TYPE = 1;
 
 export function parseMintAccount(data: Uint8Array): OnChainMint {
+  if (data.length === MINT_ACCOUNT_SIZE + 1 && data[0] === MINT_ACCOUNT_TYPE) data = data.subarray(1);
   if (data.length !== MINT_ACCOUNT_SIZE) throw new Error(`Not a mint account: ${data.length} bytes`);
   const view = new DataView(data.buffer, data.byteOffset, data.length);
   const tickerLength = data[106]!;
@@ -173,13 +177,20 @@ export interface RpcOptions {
   rpcUrl: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** A Thru API key, sent as a bearer token. */
+  apiKey?: string;
+  /** Read accounts through this instead (the export's paced, retrying RPC client). */
+  getRawAccount?: (address: string) => Promise<RawAccount>;
 }
 
 export async function getRawAccount(address: string, options: RpcOptions): Promise<RawAccount> {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch.bind(globalThis);
   const response = await fetchImpl(options.rpcUrl.replace(/\/+$/, '') + GET_RAW_ACCOUNT, {
     method: 'POST',
-    headers: { 'content-type': 'application/grpc-web+proto', 'x-grpc-web': '1' },
+    headers: {
+      'content-type': 'application/grpc-web+proto', 'x-grpc-web': '1',
+      ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),
+    },
     body: grpcWebFrame(encodeGetRawAccountRequest(address)),
     signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
   });
@@ -196,7 +207,7 @@ export async function fetchMints(mints: string[], options: RpcOptions): Promise<
   const found = new Map<string, OnChainMint>();
   for (const mint of mints) {
     try {
-      const account = await getRawAccount(mint, options);
+      const account = options.getRawAccount ? await options.getRawAccount(mint) : await getRawAccount(mint, options);
       if (account.address !== mint || !TOKEN_PROGRAMS.has(account.owner)) continue;
       found.set(mint, parseMintAccount(account.data));
     } catch {

@@ -31,8 +31,8 @@
       <div class="field field-network">
         <label for="network">Network</label>
         <select id="network" name="network">
-          <option value="alphanet">Alphanet</option>
           <option value="betanet">Betanet</option>
+          <option value="alphanet">Alphanet (retired)</option>
         </select>
       </div>
 
@@ -80,7 +80,7 @@
 
     <footer class="colophon">
       <h2>How it works</h2>
-      <p>This page runs entirely in your browser. It reads the address’s public history from Thru’s explorer (scan.thru.org) and token details from Thru’s public RPC node, builds the file on your device, and sends your address nowhere else.</p>
+      <p>This page runs entirely in your browser. It reads the address’s public history and token details from Thru’s public RPC node, builds the file on your device, and sends your address nowhere else.</p>
       <p>Prefer the command line? <code>npx thru-ledger-export &lt;address&gt; -o ledger.csv</code> does the same. The code is open source on <a href="https://github.com/pucedoteth/thru-ledger-export">GitHub</a>, where the README explains every column.</p>
     </footer>
   </main>

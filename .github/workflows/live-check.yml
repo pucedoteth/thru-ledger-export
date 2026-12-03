@@ -1,13 +1,15 @@
 name: Live check
 
-# Once a week, check the tool against the real Thru network: fund the check's
-# THRUSD token account with 1 test THRUSD from the dev.thru.org faucet, export
-# the wallet, and make sure the deposit shows up, readable and reconciled.
-# A failure emails the repository owner. See scripts/live-check.mjs.
+# Once a week, check the tool against the real Thru network: export the latest
+# transactions of Betanet's faucet vault and make sure they come back readable
+# (block times, faucet withdrawals decoded as THRU). With a wallet configured it
+# also funds that wallet's THRUSD token account from the dev.thru.org faucet and
+# checks the deposit. A failure emails the repository owner. See scripts/live-check.mjs.
 #
-# One-time setup: Settings → Secrets and variables → Actions → New repository
-# secret, named THRU_DEVELOPERS_API_KEY, holding a key from dev.thru.org → Account.
-# Without it the check still runs, on the existing history only.
+# Optional setup: Settings → Secrets and variables → Actions → New repository
+# secret, named THRU_DEVELOPERS_API_KEY, holding a key from dev.thru.org/keys.
+# It raises Thru's rate limit and enables the deposit check (which also needs the
+# LIVE_CHECK_WALLET and LIVE_CHECK_TOKEN_ACCOUNT repository variables).
 
 on:
   schedule:
@@ -35,3 +37,5 @@ jobs:
       - run: node scripts/live-check.mjs
         env:
           THRU_DEVELOPERS_API_KEY: ${{ secrets.THRU_DEVELOPERS_API_KEY }}
+          LIVE_CHECK_WALLET: ${{ vars.LIVE_CHECK_WALLET }}
+          LIVE_CHECK_TOKEN_ACCOUNT: ${{ vars.LIVE_CHECK_TOKEN_ACCOUNT }}
