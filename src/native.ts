@@ -8,18 +8,24 @@ import { hexToBytes } from './address.js';
 import type { TransactionDetail } from './types.js';
 
 /**
- * The EOA program moves THRU between accounts. Thru v0.4.0 (September 2026)
- * gave every bootstrap program a new address, and Alphanet was reset onto
- * them; Betanet uses them too (rpc/thru-base/src/bootstrap_addresses.rs).
+ * The EOA program moves THRU between accounts. Thru keeps giving its built-in
+ * programs new addresses and resetting the test networks onto them: at v0.4.0
+ * (September 2026) and again at v0.5 (November 2026), when Betanet was reset.
+ * The current addresses are first; older ones stay so older data still decodes
+ * (rpc/thru-base/src/bootstrap_addresses.rs in Unto-Labs/thru).
  */
-export const EOA_PROGRAM = 'taEOAD2uLK1SLzPgtabFLUAx22yDlBs9DE9nZFTOESIGRr';
+export const EOA_PROGRAM = 'taEOApimkowJve0JG2gZqRXJj84GwzB9QmkNAJUFoxykj2';
 export const FAUCET_PROGRAM = 'taFCTxR0y2eabGGaEdtTwC9pHz7ZY4CYD7FOiBFUJeAW16';
 /** Does nothing on its own; an account is created by a NOOP transaction carrying a proof that its fee payer is new. */
-export const NOOP_PROGRAM = 'taNOOPV4A7S3WTsirr149To2GoGZ9q8zllQaBrbekHfkJT';
-/** Addresses before the v0.4.0 reset: the all-zero key, and the key ending 0xFA. Kept so older data still decodes. */
+export const NOOP_PROGRAM = 'taNOOP7zyQMAKczxK6lbJcGzHDsfe5A_QNZY-uObL99Rx8';
+/** Thru v0.4 addresses (September to November 2026). */
+export const V04_EOA_PROGRAM = 'taEOAD2uLK1SLzPgtabFLUAx22yDlBs9DE9nZFTOESIGRr';
+export const V04_NOOP_PROGRAM = 'taNOOPV4A7S3WTsirr149To2GoGZ9q8zllQaBrbekHfkJT';
+/** Addresses before the v0.4.0 reset: the all-zero key, and the key ending 0xFA. */
 export const LEGACY_EOA_PROGRAM = 'taAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 export const LEGACY_FAUCET_PROGRAM = 'taAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPr6';
-const EOA_PROGRAMS = new Set([EOA_PROGRAM, LEGACY_EOA_PROGRAM]);
+const EOA_PROGRAMS = new Set([EOA_PROGRAM, V04_EOA_PROGRAM, LEGACY_EOA_PROGRAM]);
+const NOOP_PROGRAMS = new Set([NOOP_PROGRAM, V04_NOOP_PROGRAM]);
 const FAUCET_PROGRAMS = new Set([FAUCET_PROGRAM, LEGACY_FAUCET_PROGRAM]);
 /** Used in the tokenMint and tokenSymbol columns for native THRU. */
 export const NATIVE_SYMBOL = 'THRU';
@@ -98,5 +104,5 @@ const HAS_FEE_PAYER_PROOF = 1;
 export function isAccountCreation(detail: TransactionDetail, address: string): boolean {
   const program = detail.program ?? detail.accounts?.program ?? detail.instructions?.programAddress;
   const feePayer = detail.feePayer ?? detail.accounts?.feePayer;
-  return program === NOOP_PROGRAM && feePayer === address && ((Number(detail.flags) || 0) & HAS_FEE_PAYER_PROOF) !== 0;
+  return NOOP_PROGRAMS.has(program ?? '') && feePayer === address && ((Number(detail.flags) || 0) & HAS_FEE_PAYER_PROOF) !== 0;
 }

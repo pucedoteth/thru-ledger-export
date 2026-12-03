@@ -12,3 +12,5 @@ export * from './native.js';
 export * from './perp.js';
 export * from './mints.js';
 export * from './rpc.js';
+export * from './rpc-client.js';
+export * from './proto.js';
