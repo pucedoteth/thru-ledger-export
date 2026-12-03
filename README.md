@@ -2,13 +2,13 @@
 
 Export a [Thru](https://thru.org) account's transaction history to CSV or JSON, for bookkeeping, audit trails and analysis.
 
-Thru's explorer shows transactions one page at a time in a browser. If you need the whole history of an account in a spreadsheet — to reconcile activity, review fees, or hand an auditor a file they can read — this CLI fetches every page for you and writes one row per transaction.
+Thru's explorer shows transactions one page at a time in a browser. If you need the whole history of an account in a spreadsheet — to reconcile activity, review fees, or hand an auditor a file they can read — this CLI reads it all from Thru's RPC node and writes one row per transaction.
 
 No API key. No account. No runtime dependencies.
 
 ## In your browser
 
-No install at all: open **https://pucedoteth.github.io/thru-ledger-export/**, paste a wallet address, and click **Download CSV**. The page runs the same code as the command-line tool, entirely in your browser: it reads the public history from Thru's explorer and token details from Thru's RPC node, and builds the file on your device. It also shows each token's reconciliation and a preview, and offers the JSON and Perp trades files.
+No install at all: open **https://pucedoteth.github.io/thru-ledger-export/**, paste a wallet address, and click **Download CSV**. The page runs the same code as the command-line tool, entirely in your browser: it reads the public history and token details from Thru's RPC node, and builds the file on your device. It also shows each token's reconciliation and a preview, and offers the JSON and Perp trades files.
 
 A link can carry the address and network, for example `…/thru-ledger-export/?address=ta…&network=betanet`, which is handy for sending to an accountant.
 
@@ -34,11 +34,11 @@ to pin a version (the first run builds the tool, so it takes a minute).
 ## Usage
 
 ```bash
-# Whole history to a CSV file (Alphanet)
+# Whole history to a CSV file (Betanet)
 thru-ledger-export <address> -o ledger.csv
 
-# The same on Betanet
-thru-ledger-export <address> --network betanet -o ledger.csv
+# Faster for big histories, with a free API key from dev.thru.org/keys
+THRU_API_KEY=thru_… thru-ledger-export <address> -o ledger.csv
 
 # One quarter only
 thru-ledger-export <address> --from 2026-01-01 --to 2026-03-31 -o q1.csv
@@ -49,8 +49,8 @@ thru-ledger-export <address> --limit 50 --success-only -o recent.csv
 # JSON instead, including the account balance, total fees and per-token totals
 thru-ledger-export <address> -f json -o ledger.json
 
-# Perp trades as a second CSV, next to the ledger (Betanet)
-thru-ledger-export <address> --network betanet -o ledger.csv --trades trades.csv
+# Perp trades as a second CSV, next to the ledger
+thru-ledger-export <address> -o ledger.csv --trades trades.csv
 
 # A token account this address owned before the exported period
 thru-ledger-export <address> --from 2026-07-01 --token-account <token-account> -o h2.csv
@@ -69,26 +69,41 @@ thru-ledger-export <address> --from 2026-07-01 --token-account <token-account> -
 | `--trades <file>` | Also write the address's Perp trades to this CSV; see [Perp trades](#perp-trades) |
 | `--no-token-accounts` | Export only the address itself, without merging in its token accounts' history |
 | `--no-mint-lookup` | Don't read token tickers and decimals from the chain; see [Token amounts](#token-amounts) |
-| `--rpc-url <url>` | RPC node for those lookups (default: Thru's public node for the network) |
-| `-n, --network <name>` | `alphanet` (default) or `betanet`; see [Networks](#networks) |
-| `--base-url <url>` | Explorer base URL (default `https://scan.thru.org`) |
-| `--concurrency <n>` | Parallel detail requests (default 4) |
+| `-n, --network <name>` | `betanet` (default) or `alphanet` (retired); see [Networks](#networks) |
+| `--api-key <key>` | A free Thru API key from [dev.thru.org/keys](https://dev.thru.org/keys), or set `THRU_API_KEY`; see [Speed and API keys](#speed-and-api-keys) |
+| `--rpc-url <url>` | RPC node (default: Thru's public node for the network) |
+| `--base-url <url>` | Read the old explorer JSON API at this URL instead of the RPC (Thru retired `scan.thru.org/api` in October 2026) |
 | `-q, --quiet` | No progress output |
 
 ## Networks
 
-The explorer at `scan.thru.org` serves more than one Thru network, chosen with
-`?network=`. When a request doesn't name one, it gets "the first configured
-network", which can change without notice, so this tool names the network on
-every request. The default is `alphanet`; add `--network betanet` for Betanet.
-The `explorerUrl` column links to the same network.
+The tool reads Thru's public RPC node for the network: `rpc.betanet.thru.org`
+by default. Thru retired Alphanet in November 2026 (its node no longer answers
+and the explorer sends it to Betanet); `--network alphanet` is still accepted
+for a self-hosted node with `--rpc-url`. The `explorerUrl` column links to the
+transaction on scan.thru.org for the same network.
 
-Thru v0.4.0 (September 2026) moved every built-in program to a new address
-(the EOA program to `taEOAD2u…`, the faucet to `taFCTx…`, the Token Program to
-`taTOKEN…`), and Alphanet was reset onto them; Betanet uses them too. Histories
-from before that reset are no longer on the explorer. The tool recognises both
-the new addresses and the old ones, so data captured before the reset still
-decodes.
+Thru keeps moving its built-in programs to new addresses and resetting the test
+networks onto them: at v0.4.0 (September 2026, the EOA program to `taEOAD2u…`,
+the Token Program to `taTOKENK…`) and again at v0.5 (November 2026, the EOA
+program to `taEOApimk…`, the Token Program to `taTOKEN7…`), when Betanet was
+reset. Histories from before a reset are gone from the network. The tool
+recognises all three sets of addresses, so data captured earlier still decodes.
+
+### Speed and API keys
+
+Without an API key Thru allows 10 "weighted" requests a second per IP address,
+and listing transactions, fetching a batch of them or looking up block times
+costs 10 each ([Thru's rate limits](https://thru.org/docs/api-ref/rate-limits/)).
+The tool paces itself under that and waits when Thru asks it to, so an export
+never fails for speed, but a wallet with thousands of transactions takes a few
+minutes. A free key from [dev.thru.org/keys](https://dev.thru.org/keys) raises
+the limit tenfold; pass it with `--api-key` or the `THRU_API_KEY` environment
+variable. It is only sent to Thru's RPC node.
+
+How a history is read: one list call per 100 transactions (which carries
+everything but events), one batch call per 50 transactions that emitted events,
+and one call per 100 distinct blocks for their times.
 
 ## Output columns
 
@@ -122,9 +137,10 @@ Amounts are written as exact decimal strings using big integers, so no value is 
 
 ## Token amounts
 
-Thru's explorer returns each event as raw hex. For every program that emits
-events, the tool fetches that program's published ABI once, from
-`/api/abi/{program}`, and decodes the events with it. For the Token Program that
+Thru's RPC returns each event as raw bytes. For every program that emits
+events, the tool reads that program's ABI once, from the ABI Manager program on
+chain (the account derived from the program's address, as Thru's SDK does), and
+decodes the events with it. For the Token Program that
 gives transfers, mints and burns with their amounts, and the balance after each
 one, straight from the chain, so the balance column needs no arithmetic and can
 be checked against the explorer.
@@ -147,7 +163,7 @@ A few things to know:
   token in the history:
   1. the mint's creation event, when it's in the history;
   2. otherwise the mint account itself, read from Thru's public RPC node for
-     the network (`rpc.alphanet.thru.org` or `rpc.betanet.thru.org`; one small
+     the network (`rpc.betanet.thru.org`; one small
      read-only request per token, at most 50). Only accounts owned by the Token
      Program are trusted;
   3. otherwise a small built-in table (THRUSD on Alphanet, tSOL on Betanet),
@@ -179,7 +195,7 @@ call to the NOOP program carrying a proof that its fee payer is new) moves no
 THRU, but is labelled `account_create`, so the history starts where the account
 does.
 
-The explorer only gives today's THRU balance, so `thruBalanceAfter` is worked
+The RPC only gives today's THRU balance, so `thruBalanceAfter` is worked
 back from it through every decoded transfer and every fee the account paid.
 Every account starts at zero, which gives a check: when the whole history is
 exported, working back must end at exactly 0. The JSON output reports this as
@@ -226,7 +242,7 @@ transactions get the action `perp_fill`, `perp_deposit`, `perp_withdraw` or
 | `collateralQuoteAfterRaw` | The seat's quote balance right after, when the event reports it |
 | `counterparty` | The other seat of a fill or liquidation, or the vault for deposits and withdrawals |
 
-Amounts stay raw: the explorer doesn't return account data, so the quote token
+Amounts stay raw: the market accounts aren't read, so the quote token
 (`quoteMint`) is known only when the market's creation is in the fetched
 history, and decimals aren't applied. The units follow Thru's own Perp client.
 On both live Betanet markets the lot size is 1, and across consecutive fills the
@@ -247,7 +263,7 @@ console.log(result.tokenTotals); // per token: in, out, net, closing balance
 console.log(result.tradeTotals); // per Perp market: fills, bought, sold, closing position
 ```
 
-`ThruExplorerClient` is exported too, if you want the raw explorer responses: `getAccount`, `getTransaction`, `getAbi`, `listAllTransactions` and `getTransactions`.
+`ThruRpcClient` is exported too, for the history in the shapes above (`getAccount`, `getAbi`, `listAllTransactions`, `getTransactions`), and `transactionDetailFromProto` turns any `thru.core.v1.Transaction` from Thru's RPC into the same shape. Pass `apiKey` for the higher rate limit.
 
 The decoder works on its own as well:
 
@@ -266,12 +282,12 @@ Being clear about the limits matters more than a longer feature list:
 - **Multicall transactions aren't unpacked.** Calls bundled through the Multicall program show their events, but not their inner instructions.
 - **Only programs with a published ABI are decoded.** Events from other programs are counted in `eventsCount` but not in `eventsDecoded`.
 - **Timestamps come from the block**, which is when the network recorded the transaction.
-- **Data comes from the public explorer** at `scan.thru.org`, for the network you choose, plus token details from Thru's public RPC node (turn that off with `--no-mint-lookup`). This is a read-only tool: it never asks for a key, a seed phrase or a signature.
-- **No rate limits are published** for the explorer API. The default of 4 parallel requests is deliberately gentle; raise `--concurrency` at your own risk.
+- **Passkey-wallet transfers aren't decoded yet.** THRU sent from Thru Wallet (the passkey wallet) goes through the Wallet program, which this version doesn't read; `thruCheck` flags such an account.
+- **Data comes from Thru's public RPC node** for the network you choose. This is a read-only tool: it never asks for a wallet key, a seed phrase or a signature. An API key, if you give one, only raises the rate limit.
 
 ## Development
 
-A weekly **live check** (`.github/workflows/live-check.yml`, run by `scripts/live-check.mjs`) tests the tool against the real Thru network. It claims 1 test THRUSD from the dev.thru.org faucet into the check's own token account, exports the wallet, and fails if the deposit doesn't show up readable and reconciled. That catches changes on Thru's side, like September 2026's move of the built-in programs, within a week. It needs a `THRU_DEVELOPERS_API_KEY` repository secret (a key from dev.thru.org → Account); without one it checks the existing history only. Run it any time from the Actions tab.
+A weekly **live check** (`.github/workflows/live-check.yml`, run by `scripts/live-check.mjs`) tests the tool against the real Thru network. It exports the latest transactions of Betanet's faucet vault and fails unless they come back with block times and decode as THRU withdrawals, so a change on Thru's side (a program move, an RPC change) shows up within a week; it is what caught the explorer API's retirement. With a `THRU_DEVELOPERS_API_KEY` secret and the `LIVE_CHECK_WALLET` and `LIVE_CHECK_TOKEN_ACCOUNT` variables it also funds that wallet with test THRUSD and checks the deposit. Run it any time from the Actions tab.
 
 ```bash
 npm install
@@ -280,7 +296,7 @@ npm run typecheck
 npm run build
 ```
 
-Tests use responses captured from `scan.thru.org` on 2026-09-20, 2026-09-23 and (after the reset, from Alphanet on the new addresses) 2026-09-28, so they run offline and don't depend on chain state. The Token Program ABI in `test/fixtures/` is the explorer's copy, byte for byte the same as the one in [Unto-Labs/thru](https://github.com/Unto-Labs/thru) (Apache-2.0). The two transfer events in the token tests are built by hand from that ABI, because none turned up in the history sampled; they are marked as such.
+Tests of the RPC client replay real gRPC-Web responses recorded from `rpc.betanet.thru.org` on 2026-12-03 (`test/rpc-recordings.ts`). The decoding tests use responses captured from `scan.thru.org` on 2026-09-20, 2026-09-23 and (after the reset, from Alphanet on the new addresses) 2026-09-28, so they run offline and don't depend on chain state. The Token Program ABI in `test/fixtures/` is the explorer's copy, byte for byte the same as the one in [Unto-Labs/thru](https://github.com/Unto-Labs/thru) (Apache-2.0). The two transfer events in the token tests are built by hand from that ABI, because none turned up in the history sampled; they are marked as such.
 
 ## License
 
