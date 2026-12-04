@@ -159,6 +159,11 @@ export interface LedgerRow {
   /** in / out for the exported account, self for a move between its own accounts. */
   direction: 'in' | 'out' | 'self' | '';
   counterparty: string;
+  /**
+   * For a token transfer, the wallet that owns the counterparty token account
+   * (the person paid or paying). Empty when unknown or not a token transfer.
+   */
+  counterpartyOwner: string;
   /** The exported account's token balance right after this transaction, as reported on chain. */
   tokenBalanceAfterRaw: string;
   tokenBalanceAfter: string;

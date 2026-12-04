@@ -14,3 +14,4 @@ export * from './mints.js';
 export * from './rpc.js';
 export * from './rpc-client.js';
 export * from './proto.js';
+export * from './wallet.js';

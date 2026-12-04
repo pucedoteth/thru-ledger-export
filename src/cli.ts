@@ -28,6 +28,8 @@ Options:
                          included so the export is complete)
       --no-mint-lookup   Don't read token tickers and decimals from the chain
                          (uses only the history and a built-in table)
+      --no-owner-lookup  Don't look up which wallet owns the other side of a
+                         token transfer (the counterpartyOwner column)
   -n, --network <name>   betanet | alphanet       (default: betanet; Thru
                          retired Alphanet in November 2026)
       --api-key <key>    A free Thru API key from https://dev.thru.org/keys
@@ -76,6 +78,7 @@ async function main(): Promise<void> {
     tokenAccounts: args.tokenAccounts,
     followTokenAccounts: args.followTokenAccounts,
     mintLookup: args.mintLookup,
+    ownerLookup: args.ownerLookup,
     rpcUrl: args.rpcUrl,
     onProgress: ({ fetched, total, phase }) => {
       if (args.quiet) return;
