@@ -100,6 +100,7 @@ export function toLedgerRow(
     amount: decoded?.movement.amount ?? '',
     direction: decoded?.movement.direction ?? '',
     counterparty: decoded?.movement.counterparty ?? '',
+    counterpartyOwner: '',
     tokenBalanceAfterRaw: decoded?.movement.tokenBalanceAfterRaw ?? '',
     tokenBalanceAfter: decoded?.movement.tokenBalanceAfter ?? '',
     eventsDecoded: decoded?.events.filter((event) => event.decoded).length ?? 0,

@@ -105,6 +105,31 @@ How a history is read: one list call per 100 transactions (which carries
 everything but events), one batch call per 50 transactions that emitted events,
 and one call per 100 distinct blocks for their times.
 
+## Thru Wallet (passkey wallet)
+
+Accounts made with [Thru Wallet](https://wallet.tid.sh) belong to the Wallet
+program. Each send is a `validate` instruction: the wallet checks the passkey
+and then calls the Token program for you, directly or through Multicall (for
+example "create the recipient's token account, then transfer"). The tool reads
+these instructions with the Wallet and Multicall layouts published on chain:
+
+- **Token sends and receipts** come out like any other transfer, with the
+  amount, the direction and the balance after. `counterpartyOwner` names the
+  other wallet, so a payment to someone shows *their* wallet, not just their
+  token account.
+- **Failed sends** keep what was attempted: `action` `transfer`, the amount,
+  the direction and the counterparty, with `succeeded` `false` and no balance.
+  They are left out of the token totals, because nothing moved. (At the time of
+  writing, sending to an address with no token account yet fails with
+  "State Units Exhausted": the wallet requests no state units for the new
+  account.)
+- **THRU sent with the wallet's own transfer instruction** counts as a native
+  `thru_transfer`, so the THRU balance check still holds.
+
+Owners are read from the history where it shows them (an account's creation),
+otherwise looked up on the RPC node, at most 50 per export.
+`--no-owner-lookup` turns the lookups off.
+
 ## Output columns
 
 One row per transaction, oldest first.
@@ -127,7 +152,8 @@ One row per transaction, oldest first.
 | `tokenMint`, `tokenSymbol` | The token involved, and its ticker when known |
 | `amountRaw`, `amount` | Amount moved, in the token's smallest unit and in whole tokens |
 | `direction` | `in` or `out` for the exported account, `self` between its own accounts |
-| `counterparty` | The other account in a transfer |
+| `counterparty` | The other account in a transfer (for tokens, the other token account) |
+| `counterpartyOwner` | For a token transfer, the wallet that owns the other token account: who you paid or who paid you |
 | `tokenBalanceAfterRaw`, `tokenBalanceAfter` | The exported account's token balance right after the transaction, as reported on chain |
 | `eventsDecoded` | How many of the transaction's events could be decoded |
 | `thruBalanceAfterRaw`, `thruBalanceAfter` | The exported account's THRU balance right after the transaction (see below) |
@@ -279,10 +305,9 @@ const event = new AbiDecoder(abi).decode(abi.eventsRoot!, hexToBytes(payloadHex)
 Being clear about the limits matters more than a longer feature list:
 
 - **THRU moved by other programs isn't decoded.** Native THRU is read from EOA and faucet instructions only. If another program moves THRU for an account, `thruCheck` will flag it.
-- **Multicall transactions aren't unpacked.** Calls bundled through the Multicall program show their events, but not their inner instructions.
+- **Multicall is only unpacked for Thru Wallet.** Other calls bundled through the Multicall program show their events, but not their inner instructions.
 - **Only programs with a published ABI are decoded.** Events from other programs are counted in `eventsCount` but not in `eventsDecoded`.
 - **Timestamps come from the block**, which is when the network recorded the transaction.
-- **Passkey-wallet transfers aren't decoded yet.** THRU sent from Thru Wallet (the passkey wallet) goes through the Wallet program, which this version doesn't read; `thruCheck` flags such an account.
 - **Data comes from Thru's public RPC node** for the network you choose. This is a read-only tool: it never asks for a wallet key, a seed phrase or a signature. An API key, if you give one, only raises the rate limit.
 
 ## Development

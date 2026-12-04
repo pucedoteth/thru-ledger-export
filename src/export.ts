@@ -8,8 +8,10 @@ import {
 import { decodeNativeTransfer, isAccountCreation, NATIVE_DECIMALS, NATIVE_SYMBOL, type NativeTransfer } from './native.js';
 import type { DecodedEvent, LedgerRow, TransactionDetail } from './types.js';
 import { applyKnownMints, KNOWN_MINTS } from './mints.js';
-import { fetchMints, RPC_URLS } from './rpc.js';
-import type { TokenContext } from './events.js';
+import { fetchMints, RPC_URLS, TOKEN_PROGRAMS } from './rpc.js';
+import { encodeAddress } from './address.js';
+import { decodeWalletThruTransfer, parseTokenAccount, walletTokenIntent } from './wallet.js';
+import type { Movement, TokenContext } from './events.js';
 import { collectMarkets, summarizeTrades, tradeRowsFor, type TradeRow, type TradeTotal } from './perp.js';
 
 /** Where the history comes from: Thru's RPC (default), or the retired explorer API. */
@@ -59,6 +61,12 @@ export interface ExportOptions extends ClientOptions {
    * can't be reached.
    */
   mintLookup?: boolean;
+  /**
+   * Fill counterpartyOwner: for token transfers, look up which wallet owns the
+   * other token account, when the history doesn't already say. Default true;
+   * needs decoding and the RPC source. At most MAX_OWNER_LOOKUPS per export.
+   */
+  ownerLookup?: boolean;
   /** RPC node for mint lookups. Default: Thru's public node for the network. */
   rpcUrl?: string;
 }
@@ -220,8 +228,11 @@ export interface PeriodContext {
 }
 
 /** Opening, in, out, closing and a reconciliation flag per token, over the period's rows (oldest first). */
-export function summarizeTokens(rows: LedgerRow[], period: Partial<PeriodContext> = {}): TokenTotal[] {
-  const { address = '', priorRows = [], historyComplete = false, decimals = new Map(), thruStartRaw } = period;
+export function summarizeTokens(allRows: LedgerRow[], period: Partial<PeriodContext> = {}): TokenTotal[] {
+  const { address = '', historyComplete = false, decimals = new Map(), thruStartRaw } = period;
+  // A failed transaction moved nothing, even when its row shows what it attempted.
+  const rows = allRows.filter((row) => row.succeeded !== false);
+  const priorRows = (period.priorRows ?? []).filter((row) => row.succeeded !== false);
   const mints: string[] = [];
   const symbols = new Map<string, string>();
   const note = (row: LedgerRow) => {
@@ -249,7 +260,8 @@ export function summarizeTokens(rows: LedgerRow[], period: Partial<PeriodContext
     totals.push(total(mint, symbols.get(mint) ?? '', places, 'on-chain', opening, inRaw, outRaw, undefined, closing));
   }
 
-  const thruRows = rows.filter((row) => row.thruBalanceAfterRaw);
+  // THRU uses every row: a failed transaction moves no THRU but still pays its fee.
+  const thruRows = allRows.filter((row) => row.thruBalanceAfterRaw);
   const nativeRows = rows.filter((row) => row.tokenMint === NATIVE_SYMBOL && (row.direction === 'in' || row.direction === 'out'));
   if (thruRows.length > 0 || nativeRows.length > 0) {
     let inRaw = 0n;
@@ -258,8 +270,8 @@ export function summarizeTokens(rows: LedgerRow[], period: Partial<PeriodContext
       if (row.direction === 'in') inRaw += BigInt(row.amountRaw);
       if (row.direction === 'out') outRaw += BigInt(row.amountRaw);
     }
-    const fees = rows.reduce((sum, row) => sum + feePaid(row, address), 0n);
-    const lastPrior = [...priorRows].reverse().find((row) => row.thruBalanceAfterRaw)?.thruBalanceAfterRaw;
+    const fees = allRows.reduce((sum, row) => sum + feePaid(row, address), 0n);
+    const lastPrior = [...(period.priorRows ?? [])].reverse().find((row) => row.thruBalanceAfterRaw)?.thruBalanceAfterRaw;
     const opening = lastPrior ?? thruStartRaw ?? '';
     const closing = thruRows.at(-1)?.thruBalanceAfterRaw ?? opening;
     totals.push(total(NATIVE_SYMBOL, NATIVE_SYMBOL, NATIVE_DECIMALS, 'derived', opening, inRaw, outRaw, fees, closing));
@@ -348,6 +360,74 @@ export async function describeMints(
   });
 }
 
+/** Most counterparty token accounts a single export will look up over RPC. */
+export const MAX_OWNER_LOOKUPS = 50;
+
+/** THRU sent from a Thru Wallet, as a native transfer. */
+function walletThruTransfer(detail: TransactionDetail): NativeTransfer | undefined {
+  const sent = decodeWalletThruTransfer(detail);
+  return sent ? { kind: 'thru_transfer', ...sent } : undefined;
+}
+
+/**
+ * A wallet send that failed has no events, so nothing moved; its instruction
+ * still says what was attempted. Describe that attempt from the exported
+ * account's side, without a balance, so the row shows what failed.
+ */
+function attemptedMovement(detail: TransactionDetail, context: TokenContext): Movement | undefined {
+  const intent = walletTokenIntent(detail, TOKEN_PROGRAMS);
+  for (const { source, dest, amountRaw } of intent.transfers) {
+    const out = context.owned.has(source);
+    const into = context.owned.has(dest);
+    if (!out && !into) continue;
+    const mint = context.accountMint.get(source) ?? context.accountMint.get(dest) ?? '';
+    const info = context.mints.get(mint);
+    return {
+      action: 'transfer',
+      tokenMint: mint,
+      tokenSymbol: info?.ticker ?? '',
+      amountRaw,
+      amount: formatUnits(amountRaw, info?.decimals),
+      direction: out && into ? 'self' : out ? 'out' : 'in',
+      counterparty: out && !into ? dest : into && !out ? source : '',
+      tokenBalanceAfterRaw: '',
+      tokenBalanceAfter: '',
+    };
+  }
+  return undefined;
+}
+
+/** Learn token accounts' mints and owners from what wallet transactions set out to create. */
+function learnFromWalletIntents(details: TransactionDetail[], context: TokenContext): void {
+  const owners = context.accountOwner ?? (context.accountOwner = new Map());
+  for (const detail of details) {
+    for (const created of walletTokenIntent(detail, TOKEN_PROGRAMS).created) {
+      if (!context.accountMint.has(created.account)) context.accountMint.set(created.account, created.mint);
+      if (!owners.has(created.account)) owners.set(created.account, created.owner);
+    }
+  }
+}
+
+/**
+ * Fill counterpartyOwner on token rows: from the history where it shows who
+ * owns the other token account, otherwise by reading that account over RPC.
+ */
+async function fillCounterpartyOwners(
+  rows: LedgerRow[], context: TokenContext, getRawAccount: LedgerSource['getRawAccount'], lookup: boolean,
+): Promise<void> {
+  const owners = context.accountOwner ?? new Map<string, string>();
+  const tokenRows = rows.filter((row) => row.counterparty && row.tokenMint !== NATIVE_SYMBOL);
+  const missing = [...new Set(tokenRows.map((row) => row.counterparty))].filter((account) => !owners.has(account));
+  if (lookup && getRawAccount) {
+    for (const account of missing.slice(0, MAX_OWNER_LOOKUPS)) {
+      const raw = await getRawAccount(account).catch(() => undefined);
+      const parsed = raw && TOKEN_PROGRAMS.has(raw.owner) ? parseTokenAccount(raw.data) : undefined;
+      if (parsed) owners.set(account, encodeAddress(parsed.owner));
+    }
+  }
+  for (const row of tokenRows) row.counterpartyOwner = owners.get(row.counterparty) ?? '';
+}
+
 /** Fetch an account's history and return rows ready for CSV or JSON. */
 export async function exportAccount(address: string, options: ExportOptions = {}): Promise<ExportResult> {
   const client: LedgerSource = options.client
@@ -397,13 +477,15 @@ export async function exportAccount(address: string, options: ExportOptions = {}
       })
     : [];
 
+  if (decode) learnFromWalletIntents(details, context);
   const markets = collectMarkets([...decodedByTx.values()].flat());
   const entries = details.map((detail) => {
     if (!decode) return { row: toLedgerRow(detail, address, undefined, client.network), transfer: undefined, trades: [] as TradeRow[] };
     const events = decodedByTx.get(detail.signature) ?? [];
     // A failed transaction moves nothing, so only successful ones count as native movements.
-    const transfer = isSuccess(detail) ? decodeNativeTransfer(detail) : undefined;
-    const tokenMovement = primaryMovement(events, context);
+    const transfer = isSuccess(detail) ? decodeNativeTransfer(detail) ?? walletThruTransfer(detail) : undefined;
+    let tokenMovement = primaryMovement(events, context);
+    if (!isSuccess(detail) && tokenMovement.direction === '') tokenMovement = attemptedMovement(detail, context) ?? tokenMovement;
     const native = transfer ? describeNativeTransfer(transfer, address) : undefined;
     let movement = native && (native.direction !== '' || tokenMovement.action === '') ? native : tokenMovement;
     const row = toLedgerRow(detail, address, { events, movement }, client.network);
@@ -422,6 +504,10 @@ export async function exportAccount(address: string, options: ExportOptions = {}
     return { row, transfer, trades };
   });
   entries.sort((a, b) => byTime(a.row, b.row));
+  if (decode) {
+    const getRawAccount = client.getRawAccount ? (account: string) => client.getRawAccount!(account) : undefined;
+    await fillCounterpartyOwners(entries.map((entry) => entry.row), context, getRawAccount, options.ownerLookup !== false);
+  }
 
   const allRows = entries.map((entry) => entry.row);
   let thruStartRaw: string | undefined;

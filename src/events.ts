@@ -63,15 +63,20 @@ export interface TokenContext {
   owned: Set<string>;
   accountMint: Map<string, string>;
   mints: Map<string, MintInfo>;
+  /** Who owns each token account, where the history shows it (its initialize_account event). */
+  accountOwner?: Map<string, string>;
 }
 
 export function buildTokenContext(address: string, events: DecodedEvent[], extraOwned: string[] = []): TokenContext {
-  const context: TokenContext = { owned: new Set([address, ...extraOwned]), accountMint: new Map(), mints: new Map() };
+  const context: TokenContext = {
+    owned: new Set([address, ...extraOwned]), accountMint: new Map(), mints: new Map(), accountOwner: new Map(),
+  };
   for (const event of events) {
     if (!event.decoded || !event.fields) continue;
     const f = event.fields;
     if (event.type === 'initialize_account') {
       if (str(f.account) && str(f.mint)) context.accountMint.set(str(f.account), str(f.mint));
+      if (str(f.account) && str(f.owner)) context.accountOwner!.set(str(f.account), str(f.owner));
       if (str(f.owner) === address && str(f.account)) context.owned.add(str(f.account));
     }
     if (event.type === 'initialize_mint' && str(f.mint)) {

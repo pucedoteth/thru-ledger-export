@@ -28,6 +28,7 @@ export const CSV_COLUMNS: (keyof LedgerRow)[] = [
   'amount',
   'direction',
   'counterparty',
+  'counterpartyOwner',
   'tokenBalanceAfterRaw',
   'tokenBalanceAfter',
   'eventsDecoded',

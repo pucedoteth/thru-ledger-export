@@ -22,6 +22,8 @@ export interface ParsedArgs {
   followTokenAccounts: boolean;
   /** Read mint tickers and decimals over RPC (on unless --no-mint-lookup). */
   mintLookup: boolean;
+  /** Look up who owns the other side of token transfers (on unless --no-owner-lookup). */
+  ownerLookup: boolean;
   rpcUrl?: string;
   /** A Thru API key (thru_…); falls back to the THRU_API_KEY environment variable in the CLI. */
   apiKey?: string;
@@ -29,7 +31,7 @@ export interface ParsedArgs {
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const parsed: ParsedArgs = {
-    format: 'csv', successOnly: false, quiet: false, help: false, decode: true, tokenAccounts: [], followTokenAccounts: true, mintLookup: true,
+    format: 'csv', successOnly: false, quiet: false, help: false, decode: true, tokenAccounts: [], followTokenAccounts: true, mintLookup: true, ownerLookup: true,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -46,6 +48,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
       case '--trades': parsed.trades = next(); break;
       case '--no-token-accounts': parsed.followTokenAccounts = false; break;
       case '--no-mint-lookup': parsed.mintLookup = false; break;
+      case '--no-owner-lookup': parsed.ownerLookup = false; break;
       case '--rpc-url': parsed.rpcUrl = next(); break;
       case '--api-key': parsed.apiKey = next(); break;
       case '--token-account': {
