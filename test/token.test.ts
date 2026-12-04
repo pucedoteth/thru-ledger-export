@@ -156,7 +156,7 @@ describe('exportAccount with decoding', () => {
     const { impl } = tokenFetch();
     const result = await exportAccount(WALLET, { fetchImpl: impl });
     const [header, , , firstMint] = toCsv(result.rows, { bom: false }).split('\r\n');
-    expect(header).toContain('action,tokenMint,tokenSymbol,amountRaw,amount,direction,counterparty,tokenBalanceAfterRaw,tokenBalanceAfter,eventsDecoded');
+    expect(header).toContain('action,tokenMint,tokenSymbol,amountRaw,amount,direction,counterparty,counterpartyOwner,tokenBalanceAfterRaw,tokenBalanceAfter,eventsDecoded');
     expect(header).not.toContain('events,');
     expect(firstMint).toContain(',mint_to,' + MINT + ',MFT,1000000000000,1000000.000000,in,,');
     expect(result.rows[0]!.events?.[0]).toMatchObject({ type: 'initialize_mint', decoded: true });
